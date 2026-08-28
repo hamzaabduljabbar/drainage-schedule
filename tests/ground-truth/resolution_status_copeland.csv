@@ -1,0 +1,23 @@
+link,endpoint_role,pit,expected_invert,expected_status,note
+PN1.000,upstream,S01,82.800,cross_view_agreeing,
+PN1.000,downstream,S02,81.495,cross_view_agreeing,
+PN1.001,upstream,S02,81.420,cross_view_agreeing,
+PN1.001,downstream,S03,80.372,cross_view_agreeing,
+PN1.002,upstream,S03,80.372,cross_view_agreeing,
+PN1.002,downstream,S04,79.700,cross_view_agreeing,
+PN1.003,upstream,S04,79.700,cross_view_agreeing,
+PN1.003,downstream,S05,79.635,cross_view_agreeing,needs identity resolution of "S05 inlet" suffix
+PN2.000,upstream,S06,79.545,cross_view_agreeing,needs identity resolution of "S06 outlet" suffix
+PN2.000,downstream,S07,79.525,cross_view_agreeing,
+PN2.001,upstream,S07,79.525,cross_view_agreeing,
+PN2.001,downstream,S08,79.492,cross_view_agreeing,
+PN2.002,upstream,S08,79.492,cross_view_agreeing,
+PN2.002,downstream,S09,79.269,cross_view_agreeing,
+PN2.003,upstream,S09,79.269,cross_view_agreeing,
+PN2.003,downstream,S10,78.889,cross_view_agreeing,
+PN2.004,upstream,S10,78.889,cross_view_agreeing,
+PN2.004,downstream,S11,78.406,cross_view_agreeing,
+PN2.005,upstream,S11,78.406,cross_view_agreeing,
+PN2.005,downstream,S12,77.923,cross_view_agreeing,
+PN2.006,upstream,S12,77.923,cross_view_agreeing,
+PN2.006,downstream,Outfall,75.461,observed_single,terminal outfall - no manhole connection witness

@@ -1,0 +1,29 @@
+# --- Client PDFs & generated outputs (never commit real drawing sets) ---
+inputs/*
+!inputs/.gitkeep
+outputs/*
+!outputs/.gitkeep
+out/*
+!out/.gitkeep
+test-drawings/*.pdf
+
+# --- SQLite evidence/reconciliation DBs (built from client PDFs) ---
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+
+# --- Python ---
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# --- OS / editor ---
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# --- scratch ---
+scratch/

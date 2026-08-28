@@ -1,0 +1,20 @@
+{
+  "node_id_re": "^(?:EX-\\d+|[A-Z]{2}-[A-Z]\\d*\\.?\\d+)$",
+  "link_id_re": "^(?:EX-\\d+|P-[A-Z]\\d*\\.?\\d+)$",
+  "pipe_synonyms": {
+    "link": ["pipe"],
+    "us_node": ["start"],
+    "ds_node": ["end"]
+  },
+  "combined_cell": {
+    "pattern": "(?:(?P<node>[A-Za-z]{1,4}-[A-Za-z0-9.]+)\\s+)?IE\\s*=\\s*(?P<invert>-?\\d+(?:\\.\\d+)?)",
+    "fields": {
+      "us_node": {"node": "us_node", "invert": "us_il_m"},
+      "ds_node": {"node": "ds_node", "invert": "ds_il_m"}
+    }
+  },
+  "connection_cell": {
+    "column": "connections",
+    "pattern": "(?P<link>[A-Za-z]{1,4}-[A-Za-z0-9.]+)\\s*IE\\((?P<role>IN|OUT)\\)\\s*=\\s*(?P<invert>-?\\d+(?:\\.\\d+)?)"
+  }
+}
