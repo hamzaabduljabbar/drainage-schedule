@@ -1,4 +1,6 @@
-# Drainage PDF → Colour-coded Excel Schedule
+# Drainage PDF → Colour-coded Excel Schedule (beta)
+
+> **Beta.** Works on the drawings listed below; it has not yet been validated on a wide set of consultants' layouts. A new layout may need a profile override, and every output should be checked before use. Feedback and failing drawings welcome.
 
 Drop in a **civil drainage PDF** (stormwater or sanitary sewer drawings — the manhole/structure schedule + pipe schedule sheets) and get back a **colour-coded Excel schedule** where every rim, invert, length, slope, and diameter is either **cross-verified against a second source in the drawing, or honestly left blank**.
 
@@ -10,7 +12,7 @@ It never prints a confident-wrong number. That's the whole product.
 
 ## Who this is for
 
-Civil engineers, drainage estimators, contractors, and reviewers — anyone who's been handed a drainage set and has to type all those rim/invert/pipe numbers into a schedule by hand. Works on **UK** and **US** drawings (mm+metres+1:X gradient, or ft+inches+percent slope), across different consultants' layouts.
+Civil engineers, drainage estimators, contractors, and reviewers — anyone who's been handed a drainage set and has to type all those rim/invert/pipe numbers into a schedule by hand. Built for **UK** drawings (mm + metres + 1:X gradient); tested on 3 UK consultants' layouts. **US** drawings (ft + inches + percent slope) tested on 2 public sets so far.
 
 ---
 
