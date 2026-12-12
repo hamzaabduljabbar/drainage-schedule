@@ -6,7 +6,7 @@ Drop in a **civil drainage PDF** (stormwater or sanitary sewer drawings — the 
 
 It never prints a confident-wrong number. That's the whole product.
 
-> Built by [Hamza Jabbar](https://hamzajabbar.online) · AutoConst
+> Built by [Hamza Jabbar](https://hamzajabbar.online)
 
 ---
 
@@ -37,7 +37,7 @@ You need [**Claude Code**](https://claude.com/product/claude-code) installed. Th
 
 **1. Clone this repo** (one-time)
 Open Claude Code and say:
-> *Clone https://github.com/hamzaabduljabbar/autoconst-claude-drainage-schedule into my home folder.*
+> *Clone https://github.com/hamzaabduljabbar/drainage-schedule into my home folder.*
 
 **2. Install it as a slash command** (one-time — works from ANY Claude session)
 Ask Claude:
@@ -92,6 +92,30 @@ Because the safety guarantee (never print a wrong number) lives in the backend a
 **A vector PDF** — the drainage drawing exported from CAD, not a scan-of-a-scan. If you can select/copy text in a normal PDF reader, you're good. A pure scanned image can't be read by any text-based tool.
 
 Ideal drawings contain **both** a structure schedule and a pipe schedule (that's how the cross-check gets its two witnesses). If your drawing only has one, that's still fine — you just get more amber and fewer greens (single-witness, flagged for verification).
+
+---
+
+## No schedule table? Labels on the drawing work too
+
+Most US Civil 3D storm sets don't have a schedule table. Every manhole is labelled on the plan and again on the profile (`RIM:4292.99`, `INV IN:4288.63 15" RCP N`), and every pipe has its own label (`30.86' of 15" RCP @ 0.44%`). For these sets run:
+
+```
+python scripts/callouts.py PLANS.pdf out/myjob        # --min-cover 2.0 (ft) to change the cover limit
+```
+
+You get `drainage-check.xlsx` (Issues, Structures, Pipes, Legend), `dashboard.html` (one offline file with a drawing crop for every structure) and `result.json`.
+
+- **Green:** the same value is printed on 2+ views. **Amber:** printed once. **Withheld:** the views disagree.
+- **Pipes are tied to their two manholes** only when exactly one pair of inverts fits the printed length, slope, size and direction. The distance between the manholes (from their station/offset) is a second check.
+- **Issue list:** views that disagree, outlet set above an inlet, back-falls and flat pipes, sump above invert, shallow cover, pipes whose ends don't fit, missing levels.
+
+Tested on 5 public US sets (Ogden UT ×2, York Ave MN, Peoria IL, Tampa FL); every planted error in the test drawing was caught, none shown green. Full numbers and limits: [VALIDATION-LABELS.md](VALIDATION-LABELS.md).
+
+---
+
+## Checking plans against a bid tab
+
+That is a separate tool: **[plans-vs-bid](https://github.com/hamzaabduljabbar/plans-vs-bid)** (every bid line checked against the drawings and the contract).
 
 ---
 
