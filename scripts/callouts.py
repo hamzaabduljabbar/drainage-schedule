@@ -16,7 +16,9 @@ disagree the value is withheld (blank + flagged). Pipes are linked to their two
 structures only when exactly one upstream/downstream pair fits the printed length,
 slope, size and pipe direction; that link is marked as inferred.
 
-Usage: python scripts/callouts.py PLANS.pdf OUTDIR [--min-cover 2.0] [--pages 3,4]
+Usage: python scripts/callouts.py PLANS.pdf OUTDIR [--min-cover 2.0] [--pages 3,4] [--profile style.json]
+
+New firm / unread label style: run scripts/intake.py scan first (asks a few questions).
 """
 import json, math, os, re, sys, itertools, html, base64
 import pymupdf
@@ -40,7 +42,19 @@ INV_L = [
     re.compile(r'^(?P<dia>\d+)\s*(?:"|”)\s*(?:(?P<mat>[A-Za-z]{2,6})\s+)?INV(?:ERT)?\.?\s*(?P<io>IN|OUT)?\s*\(\s*(?P<dir>' + DIRS + r')\s*\)\s*[:=]?\s*' + EL + r'\s*$', re.I),
     # direction (or EXIST.) in brackets, "=" optional:  INV IN (N) 404.65   INV IN(N)= 280.55
     re.compile(r'^INV(?:ERT)?\.?\s*(?P<io>IN|OUT)?\s*\(\s*(?:(?P<dir>' + DIRS + r')|(?P<ex>EXIST\.?|EX\.?))\s*\)\s*[:=]?\s*' + EL + r'\s*$', re.I),
+    # IE with '=' / IN-OUT / bracketed direction:  IE=104.52   IE IN=104.52   IE OUT (S) = 101.2
+    re.compile(r'^I\.?E\.?\s*(?P<io>IN|OUT)?\s*(?:\(\s*(?P<dir>' + DIRS + r')\s*\))?\s*[:=]\s*' + EL + r'\s*$', re.I),
+    # INVERT ELEV. 104.52 / INV EL = 104.52 / INV. IN ELEV: 104.52
+    re.compile(r'^INV(?:ERT)?\.?\s*(?P<io>IN|OUT)?\s*EL(?:EV(?:ATION)?)?\.?\s*[:=]?\s*' + EL + r'\s*$', re.I),
+    # size + material before IE:  12" PVC IE (N) 104.52   15" RCP I.E. OUT = 99.80
+    re.compile(r'^(?P<ex>EX\.?\s*)?(?P<dia>\d+)\s*(?:"|”)\s*(?P<mat>[A-Za-z]{2,6})?\s*I\.?E\.?\s*(?P<io>IN|OUT)?\s*(?:\(\s*(?P<dir>' + DIRS + r')\s*\))?\s*[:=]?\s*' + EL + r'\s*$', re.I),
+    # in/out, size, material, direction, then the level:  INV. OUT 12" RCP S = 101.20
+    re.compile(r'^INV(?:ERT)?\.?\s*(?P<io>IN|OUT)\s+(?P<dia>\d+)\s*(?:"|”)\s*(?P<mat>[A-Za-z]{2,6})\s*\(?(?P<dir>' + DIRS + r')?\)?\s*[:=]\s*' + EL + r'\s*$', re.I),
 ]
+
+# invert / rim line formats the user confirmed for their firm (intake.py profile); tried after the built-ins
+EXTRA_INV = []
+EXTRA_RIM = []
 PIPE = re.compile(r"(?P<len>\d+(?:\.\d+)?)\s*(?:'|LF)\s*(?:of\s*|-\s*)?(?P<dia>\d+)\s*(?:\"|IN\b|”)\s*(?:(?P<cls>C\s?\d|CL(?:ASS)?\s*[IVX\d]+)\s+)?(?P<mat>[A-Za-z][A-Za-z .]*?)\s*@\s*(?P<slope>-?\d+(?:\.\d+)?)\s*%", re.I)
 
 
@@ -56,13 +70,37 @@ NOT_A_NAME = re.compile(r'\bLF\b|%|^\d+\s*(?:"|”)\s*[A-Z]{2,5}\b|CUTOUT|CURB|G
 
 
 def classify(line):
+    line = re.sub(r"\s*(?:'|FT\.?)\s*$", '', line.strip(), flags=re.I)   # 104.52'  /  104.52 FT
     if COORD_L.match(line): return 'coord', None
     if (m := STA_L.match(line)): return 'sta', m
     if (m := RIM_L.match(line)): return 'rim', m
     if (m := SUMP_L.match(line)): return 'sump', m
     for rx in INV_L:
         if (m := rx.match(line)): return 'inv', m
+    for rx in EXTRA_RIM:
+        if (m := rx.match(line)): return 'rim', m
+    for rx, io in EXTRA_INV:
+        if (m := rx.match(line)): return 'inv', (_Fixed(m, io) if io else m)
     return 'other', None
+
+
+class _Fixed:
+    """match whose IN/OUT comes from the user's answer, not the line"""
+    def __init__(self, m, io): self.m, self.io = m, io
+    def groupdict(self): return dict(self.m.groupdict(), io=self.io)
+    def __getitem__(self, k): return self.io if k == 'io' else self.m[k]
+
+
+def load_profile(path):
+    """style profile written by intake.py: extra label formats confirmed by the user"""
+    if not path:
+        EXTRA_INV[:] = []; EXTRA_RIM[:] = []; EXTRA_LABELS[:] = []
+        return {}
+    prof = json.load(open(path, encoding='utf-8'))
+    EXTRA_INV[:] = [(re.compile(p['regex'], re.I), p.get('fixed_io')) for p in prof.get('inv_patterns', [])]
+    EXTRA_RIM[:] = [re.compile(p['regex'], re.I) for p in prof.get('rim_patterns', [])]
+    EXTRA_LABELS[:] = [re.compile(p['regex'], re.I) for p in prof.get('pipe_patterns', [])]
+    return prof
 
 
 OPP = {'N': 'S', 'S': 'N', 'E': 'W', 'W': 'E', 'NE': 'SW', 'SW': 'NE', 'NW': 'SE', 'SE': 'NW'}
@@ -482,6 +520,8 @@ def issues(structs, pipes, min_cover_ft):
             low = min(float(iv['value']) for iv in s['inverts'] if iv['value'])
             if float(sump) > low + 1e-9:
                 add('HIGH', 'Sump above invert', s['name'], f"Sump {sump} is above the lowest invert {low:.2f}.")
+        if rim and any(iv['value'] and float(iv['value']) > float(rim) for iv in s['inverts']):
+            add('HIGH', 'Invert above rim', s['name'], f"An invert is higher than the rim {rim} - a label is misread or mistyped (check the style answers if a profile is loaded).")
         if rim:
             for iv in s['inverts']:
                 if iv['value'] and iv['dia']:
@@ -655,8 +695,9 @@ table{{border-collapse:collapse;background:#fff;width:100%}} td,th{{border-botto
     open(path, 'w', encoding='utf-8').write(page)
 
 
-def run(pdf, outdir, min_cover=2.0, pages=None):
+def run(pdf, outdir, min_cover=2.0, pages=None, profile=None):
     os.makedirs(outdir, exist_ok=True)
+    load_profile(profile)
     doc, sl, pl = read(pdf, pages)
     add_anchors(doc, sl, pl)
     structs = merge_structures(sl)
@@ -674,7 +715,8 @@ if __name__ == '__main__':
     a = sys.argv[1:]
     mc = float(a[a.index('--min-cover') + 1]) if '--min-cover' in a else 2.0
     pg = [int(x) for x in a[a.index('--pages') + 1].split(',')] if '--pages' in a else None
-    s, p, i = run(a[0], a[1], mc, pg)
+    pf = a[a.index('--profile') + 1] if '--profile' in a else None
+    s, p, i = run(a[0], a[1], mc, pg, pf)
     print(f"{len(s)} structures, {len(p)} pipes, {sum(1 for x in p if x['link']=='inferred')} pipes linked, "
           f"{len(i)} issues ({sum(1 for x in i if x['severity']=='HIGH')} high)")
     for x in i:

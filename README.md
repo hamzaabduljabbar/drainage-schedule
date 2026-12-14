@@ -113,6 +113,25 @@ Tested on 5 public US sets (Ogden UT ×2, York Ave MN, Peoria IL, Tampa FL); eve
 
 ---
 
+
+### New firm, new label style? It asks first
+
+Every firm writes levels differently: `INV IN (N) = 104.52`, `IE=104.52'`, `FL OUT S = 102.95`, `TOP OF CASTING 108.40`.
+Common formats are built in. When a set uses one it can't read, it scans first and asks up to 5 questions, each with a real line from your drawing:
+
+> 24 lines on this set look like "FL OUT S = 102.95" and I can't read them yet. What is the number? (invert / invert-in / invert-out / rim / skip)
+
+Your answers become a small style file for that firm, reused on their next set. Then it reads back 3 structures so you can confirm.
+
+```bash
+python scripts/intake.py scan   PLANS.pdf questions.json
+python scripts/intake.py answer questions.json answers.json style.json
+python scripts/intake.py check  PLANS.pdf style.json
+python scripts/callouts.py PLANS.pdf out/ --profile style.json
+```
+
+Answers only teach it where a level is written. Green still needs two places in the drawing to agree, and a mixed-up answer (rim read as invert) is flagged HIGH as "Invert above rim". Tested in `tests/test_intake.py`.
+
 ## Checking plans against a bid tab
 
 That is a separate tool: **[plans-vs-bid](https://github.com/hamzaabduljabbar/plans-vs-bid)** (every bid line checked against the drawings and the contract).

@@ -105,3 +105,18 @@ or `--region uk` to switch, or edit the prefix set. Glossary in
 
 `pip install -r requirements.txt` — pdfplumber, pypdfium2, openpyxl (sqlite3 is stdlib).
 Vision fallback for ambiguous pit symbols only; the rest is non-vision.
+
+
+## Labels on the drawing, new firm (scripts/callouts.py + scripts/intake.py)
+
+When the levels are printed as labels (no schedule table) and this firm's style is new:
+
+1. `py scripts/intake.py scan PLANS.pdf out/questions.json` - if it prints questions, ask the user
+   ALL of them in one AskUserQuestion call (max 5), each showing the example line. Options:
+   invert / invert-in / invert-out / rim / skip. Never answer them yourself.
+2. Write their answers to out/answers.json (`{"q1": "rim", ...}`), then
+   `py scripts/intake.py answer out/questions.json out/answers.json profiles/FIRM.json`.
+3. `py scripts/intake.py check PLANS.pdf profiles/FIRM.json` - show the read-back of 3 structures, ask
+   "is that right?". If not, redo step 1-2.
+4. `py scripts/callouts.py PLANS.pdf out/ --profile profiles/FIRM.json`.
+If scan prints "already readable - no questions", skip straight to step 4 without the profile.
