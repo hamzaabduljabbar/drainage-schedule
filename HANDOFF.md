@@ -283,8 +283,6 @@ UK canary after every change.
 
 ## 10. Known cleanups (not blockers)
 
-- **`SKILL.md` is stale** — it references an older script generation (`schedule.py`, `--region`,
-  `patterns.py`) that predates the `phase1…phase5` pipeline. Rewrite it as part of §9's runbook.
 - **Legacy scripts** (`ingest.py`, `extract_*.py`, `reconcile.py`, `derive.py`, `schema.sql`,
   `patterns.py`) are superseded; safe to archive once §9 lands.
 - **US directional role vs in-cell annotation** — connection `role` is the column heading

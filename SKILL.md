@@ -1,122 +1,79 @@
 ---
-name: stormwater-schedule
-description: Turn a civil drainage drawing set (PDF) into a ready-to-issue stormwater pit-and-pipe schedule in Excel. Reads the plan view and the long-section data strip, extracts every pit (ID, type, surface RL, invert levels, depth) and every pipe (from-to, diameter, length, grade, material, inverts), cross-checks the two sources (two-witness rule), derives missing values from drainage physics, runs sanity checks, and writes a color-coded Excel schedule with HIGH/LOW confidence on every row plus an annotated debug PDF. Deterministic, vector-text first, vision only as a labelled fallback. Use when a user has a drainage/stormwater PDF and wants the pit schedule, pipe schedule, or a drainage takeoff.
+name: drainage-schedule
+description: Turn a civil drainage drawing (PDF) into a colour-coded, checked drainage schedule in Excel. Reads every manhole and pipe (rim or cover level, inverts, size, length, slope), compares each level with a second place in the same drawing, leaves it blank when the drawing disagrees with itself, and lists the problems it finds. Works on UK and US drawings, with schedule tables or with levels printed as labels. Use when a user has a stormwater or sewer drainage PDF and wants a manhole schedule, a pipe schedule, or the levels checked.
 ---
 
-# Stormwater Drainage Schedule Generator
+# Drainage schedule
 
-On every civil job — subdivisions, roads, car parks, industrial pads — the drainage
-is designed in the drawing (plan + long section), but the **schedule** (the pit and
-pipe table issued to the contractor and council) has to be retyped from the drawing
-by hand. A 40-pit job is ~40 rows × 7 columns of levels read off the sheet with a
-scale rule. It is slow, error-prone, and any design revision means redoing it.
+The scripts read the exact text in the PDF. Never read levels off an image, and never fill in a level yourself.
 
-This skill reads the PDF's **vector text layer** (real tags, level annotations, the
-long-section data strip), builds a SQLite database, reconciles the two independent
-sources, and writes the finished Excel schedule.
+Run everything from the repo folder (the one with `scripts/`). If only this file was installed as a skill, find the cloned
+`drainage-schedule` repo first; if it isn't on this machine, ask the user before cloning https://github.com/hamzaabduljabbar/drainage-schedule.
 
-## When invoked ("build the drainage schedule", "run the stormwater takeoff", "/stormwater-schedule")
+First time only: `pip install pdfplumber pypdfium2 pymupdf openpyxl pillow`. On Windows use `py` if `python` isn't found.
 
-This is ONE request — run the whole pipeline in order, don't stop to ask between
-stages, and never make the user name a subcommand.
+## 1. Pick the route
 
-```
-ingest → extract → reconcile → derive → excel
-```
+Open the PDF and see how the levels are printed.
 
-Run every stage:
+- **Labels on the drawing** (`RIM:4307.33`, `INV OUT:4304.03 15" ...` beside each manhole): route A. Most US Civil 3D sets.
+- **Tables** (a manhole schedule and/or a pipe schedule): route B. Most UK sets, some US sets.
+- **No selectable text** (a scan): stop and tell the user it can't be read.
+
+Not sure? Run route A. If it reports 0 structures, use route B.
+
+## 2A. Labels on the drawing
 
 ```
-py scripts/schedule.py all "inputs/DRAINAGE.pdf" --db out/set.db --xlsx outputs/PROJECT-drainage-schedule.xlsx
+python scripts/callouts.py "inputs/DRAWING.pdf" out/PROJECT
 ```
 
-Or step by step (same result):
+Options: `--pages 3,4`, `--min-cover 2.0` (feet), `--profile profiles/FIRM.json`.
+Writes `drainage-check.xlsx`, `dashboard.html` and `result.json` in that folder.
+
+If levels you can see on the drawing were not read, this firm's label style is new:
+
+1. `python scripts/intake.py scan "inputs/DRAWING.pdf" out/questions.json`. Ask the user all its questions in one go (max 5), each with its
+   example line. Choices: invert / invert-in / invert-out / rim / skip. Never answer them yourself.
+2. Write the answers to `out/answers.json` (`{"q1": "rim", ...}`), then
+   `python scripts/intake.py answer out/questions.json out/answers.json profiles/FIRM.json` (create the `profiles` folder first).
+3. `python scripts/intake.py check "inputs/DRAWING.pdf" profiles/FIRM.json`. Show the user the 3 structures it read back and ask if they're right.
+   If not, repeat steps 1 and 2.
+4. Run `callouts.py` again with `--profile profiles/FIRM.json`.
+
+## 2B. Tables
+
+Run in this order. Use a new pair of `.db` names for each drawing.
 
 ```
-py scripts/schedule.py ingest    "inputs/DRAINAGE.pdf" --db out/set.db
-py scripts/schedule.py extract   --db out/set.db          # plan + long-section + table extractors
-py scripts/schedule.py reconcile --db out/set.db          # two-witness confidence
-py scripts/schedule.py derive    --db out/set.db          # fill gaps from physics + sanity checks
-py scripts/schedule.py excel     --db out/set.db --xlsx outputs/PROJECT-drainage-schedule.xlsx
+python scripts/phase1_ingest.py    "inputs/DRAWING.pdf" --db out/PROJECT-ev.db
+python scripts/phase4_reconcile.py out/PROJECT-ev.db --out   out/PROJECT-rec.db
+python scripts/phase42a_scalars.py out/PROJECT-ev.db --recon out/PROJECT-rec.db
+python scripts/phase4_resolve.py   out/PROJECT-ev.db --recon out/PROJECT-rec.db
+python scripts/phase43_derive.py   out/PROJECT-ev.db --recon out/PROJECT-rec.db
+python scripts/phase5_schedule.py  out/PROJECT-ev.db --recon out/PROJECT-rec.db --out outputs/PROJECT-drainage-schedule.xlsx
 ```
 
-Then report: pits found, pipes found, HIGH/LOW counts, every flagged row, and the
-output path. `ingest` flags any scanned/raster page (no text layer) — those need
-the vision fallback or manual entry.
+- **US drawing:** add `--profile us` to the first command.
+- **Only some pages have the schedules:** add `--pages 10,11` to the first command. Then confirm with the user that those pages hold the whole
+  schedule, and record it before the second command:
+  `python scripts/accept_evidence.py out/PROJECT-ev.db --who "NAME" --reason "pages 10-11 are the whole schedule"`.
+- **New table layout** (0 pipes or 0 manholes read): write a small settings file for that firm's IDs, column names and cell format, using
+  `configs/mchenry.json` as the example, and add `--profile-override @configs/FIRM.json` to the first command. Never change the scripts to fit one drawing.
 
-## The two-witness rule (do not skip)
+## 3. What the colours mean
 
-A civil drainage set describes the same network **twice**:
-
-- **Plan view** — pit tags and pipe callouts floating on the layout.
-- **Long section** — the data strip under the profile (`GROUND LEVEL`, `INVERT LEVEL`,
-  `PIPE`, `GRADE`, `CHAINAGE`, `PIT No` rows). **This is the source of truth.**
-
-The reconciler matches pits by ID and pipes by `(from_id, to_id)`:
-
-| Situation | Confidence |
+| Colour | Meaning |
 |---|---|
-| Both sources present and agree (inverts within ±0.005 m) | **HIGH** |
-| One source only | **LOW** (note which) |
-| Both present but disagree | **LOW** (both values written to Notes) |
-| Value not read, computed from physics | **LOW (derived)** |
+| Green | Two places in the drawing print the same value |
+| Amber | Printed once, nothing to compare it with |
+| Blank / red | The places disagree, so the value is withheld |
+| Blue | Worked out from other values, not printed |
 
-Every row carries `confidence` and `notes`. Never hand over a number without its
-confidence.
+Green means the drawing agrees with itself, not that the design is right. Answers and settings files only tell the tool where to look; they never
+make a value green.
 
-## What gets extracted
+## 4. Report back
 
-**Pit schedule** — Pit ID · Type · Surface RL · IL In · IL Out · Depth (m) · Source · Confidence · Notes
-**Pipe schedule** — From · To · Dia (mm) · Material · Length (m) · Grade (%) · IL U/S · IL D/S · Source · Confidence · Notes
-
-Depth, grade and missing inverts are derived when two of the related values are
-known (`depth = surface_rl − min(IL)`, `grade = (IL_us − IL_ds)/length × 100`).
-
-## Sanity checks (auto-flagged to Notes)
-
-- Grade outside **0.5%–10%** (below self-cleansing / above scour)
-- Depth **< 0.6 m** or **> 6 m**
-- Diameter not a standard size (see `references/standard_sizes.md`)
-- Downstream IL **higher** than upstream IL (backfall)
-- Pit in the pipe schedule but missing from the pit schedule (orphan)
-- Pipe with no matching upstream/downstream pit
-
-## Region conventions
-
-Pit-tag prefixes differ by region (AU: SEP/JP/GP/MH/HW · US: CB/DMH/JB · UK: GY/MH).
-The regex library in `scripts/patterns.py` defaults to **AU**; pass `--region us`
-or `--region uk` to switch, or edit the prefix set. Glossary in
-`references/pit_type_glossary.md`.
-
-## Why this beats re-reading the PDF each time
-
-- Reading drawing *images* into the prompt is the most expensive and least reliable
-  path — the model guesses levels from pixels.
-- Reading the vector text is cheaper and exact where the designer typed a number.
-- Querying the finished database is cheapest and deterministic.
-
-## Outputs
-
-- `outputs/PROJECT-drainage-schedule.xlsx` — two sheets, color-coded, summary row.
-- `outputs/PROJECT-drainage-debug.pdf` — original sheets with colored boxes over
-  every token the extractor consumed (spot what it missed).
-
-## Requirements
-
-`pip install -r requirements.txt` — pdfplumber, pypdfium2, openpyxl (sqlite3 is stdlib).
-Vision fallback for ambiguous pit symbols only; the rest is non-vision.
-
-
-## Labels on the drawing, new firm (scripts/callouts.py + scripts/intake.py)
-
-When the levels are printed as labels (no schedule table) and this firm's style is new:
-
-1. `py scripts/intake.py scan PLANS.pdf out/questions.json` - if it prints questions, ask the user
-   ALL of them in one AskUserQuestion call (max 5), each showing the example line. Options:
-   invert / invert-in / invert-out / rim / skip. Never answer them yourself.
-2. Write their answers to out/answers.json (`{"q1": "rim", ...}`), then
-   `py scripts/intake.py answer out/questions.json out/answers.json profiles/FIRM.json`.
-3. `py scripts/intake.py check PLANS.pdf profiles/FIRM.json` - show the read-back of 3 structures, ask
-   "is that right?". If not, redo step 1-2.
-4. `py scripts/callouts.py PLANS.pdf out/ --profile profiles/FIRM.json`.
-If scan prints "already readable - no questions", skip straight to step 4 without the profile.
+Tell the user: how many structures and pipes were read, how many levels are green / amber / blank, every HIGH issue in full, which pipes couldn't
+be linked, and where the files are. Say that an engineer has to review it before use.

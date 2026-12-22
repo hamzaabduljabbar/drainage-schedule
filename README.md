@@ -157,7 +157,7 @@ Every green number in every one of those workbooks was verified twice, from two 
 If you'd rather run the scripts yourself:
 
 ```bash
-pip install pdfplumber openpyxl
+pip install pdfplumber pypdfium2 pymupdf openpyxl pillow
 # UK drawing:
 python scripts/phase1_ingest.py  drawing.pdf --db out/ev.db
 python scripts/phase4_reconcile.py out/ev.db --out out/rec.db
