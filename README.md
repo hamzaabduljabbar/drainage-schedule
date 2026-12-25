@@ -6,7 +6,7 @@ Drop in a **civil drainage PDF** (stormwater or sanitary sewer drawings — the 
 
 It never prints a confident-wrong number. That's the whole product.
 
-> Built by [Hamza Jabbar](https://hamzajabbar.online)
+> Built by [Hamza Jabbar](https://thehamzajabbar.com)
 
 ---
 
